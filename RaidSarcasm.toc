@@ -1,23 +1,13 @@
 ## Interface: 50400
 ## Title: RaidSarcasm
-## Notes: Custom random emotes for "special" raid members.
+## Notes: Browse raid jokes and send a hand-picked emote to your target.
 ## Author: Interacti0n
-## Version: 0.3.0
+## Version: 0.4.0
 ## OptionalDeps: ElvUI
 ## SavedVariablesPerCharacter: RaidSarcasmDB
 
 Localization.lua
 Locales\enUS.lua
-Locales\deDE.lua
-Locales\frFR.lua
-Locales\esES.lua
-Locales\esMX.lua
-Locales\itIT.lua
-Locales\ptBR.lua
-Locales\ruRU.lua
-Locales\koKR.lua
-Locales\zhCN.lua
-Locales\zhTW.lua
 Locales\skSK.lua
 Locales\csCZ.lua
 Emotes.lua

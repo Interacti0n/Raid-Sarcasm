@@ -1,6 +1,6 @@
-local addonName, ns = ...
+local _, ns = ...
 
--- IDs and commands never change with the selected language.
+-- Keep IDs stable. Saved preferences and custom lines use them.
 ns.categories = {
     { id = "losttank", command = "/losttank" },
     { id = "lowdps", command = "/badplay" },
@@ -12,4 +12,12 @@ ns.categories = {
     { id = "tourist", command = "/rstourist" },
     { id = "mechanic", command = "/rsmechanic" },
     { id = "afk", command = "/rsafk" },
+    { id = "healer", command = "/rsheal" },
+    { id = "loot", command = "/rsloot" },
+    { id = "target", command = "/rstarget" },
+    { id = "buff", command = "/rsbuff" },
+    { id = "accident", command = "/rsoops" },
+    { id = "excuse", command = "/rsexcuse" },
+    { id = "gear", command = "/rsgear" },
+    { id = "leader", command = "/rsleader" },
 }

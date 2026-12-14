@@ -4,6 +4,26 @@ All notable changes to RaidSarcasm are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.0 - 2026-12-14
+
+### Changed
+
+- Every category button and slash command opens a paginated picker. Only the explicit send button posts a local emote.
+- Revised English, Slovak and Czech jokes. Removed the other ten translations and the generator that overwrote manual edits. Unsupported saved languages revert to automatic selection.
+- Replaced the shared Blizzard language dropdown with buttons to address suspected combat taint. Live group and raid verification is pending.
+
+### Added
+
+- Preview with the target name, a target identity check before sending and a visible cooldown.
+- Eight new categories, bringing the total to 18 categories and 140 lines per language.
+- Per-character favorites, custom lines, category visibility, window locking, scale and separate menu and emote languages.
+
+### Fixed
+
+- Missing translations and incomplete category tables no longer break help or message browsing.
+- Language codes accept mixed case, and the remaining cooldown rounds up to tenths.
+- An unavailable options panel no longer prevents command registration.
+
 ## 0.3.0 - 2026-09-20
 
 ### Added

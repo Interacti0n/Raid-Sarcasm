@@ -1,84 +1,82 @@
-local addonName, ns = ...
-
+local _, ns = ...
 ns.locales = {}
-ns.localeOrder = {
-    "auto", "enUS", "deDE", "frFR", "esES", "esMX", "itIT", "ptBR",
-    "ruRU", "koKR", "zhCN", "zhTW", "skSK", "csCZ",
-}
-ns.localeNames = {
-    auto = "Automatic",
-    enUS = "English", deDE = "Deutsch", frFR = "Français",
-    esES = "Español (España)", esMX = "Español (Latinoamérica)",
-    itIT = "Italiano", ptBR = "Português (Brasil)", ruRU = "Русский",
-    koKR = "한국어", zhCN = "简体中文", zhTW = "繁體中文",
-    skSK = "Slovenčina", csCZ = "Čeština",
-}
-
--- Command words are intentionally never translated, so help always matches
--- the commands registered with WoW.
-local commandText = { cooldownUsage = true, languageUsage = true, help = true }
-local localizedLoaded = { skSK = true, csCZ = true }
-
-local aliases = { enGB = "enUS", ptPT = "ptBR", czCZ = "csCZ" }
-
-function ns.NormalizeLocale(code)
-    if type(code) ~= "string" then return nil end
-    return aliases[code] or code
-end
+ns.localeOrder = { "auto", "enUS", "skSK", "csCZ" }
+ns.localeNames = { enUS = "English", skSK = "Slovenčina", csCZ = "Čeština" }
+local codes = { auto = "auto", engb = "enUS", czcz = "csCZ" }
 
 function ns.RegisterLocale(code, data)
     ns.locales[code] = data
+    codes[code:lower()] = code
 end
 
-function ns.IsLanguageSupported(code)
-    code = ns.NormalizeLocale(code)
-    return code == "auto" or ns.locales[code] ~= nil
+function ns.NormalizeLocale(code)
+    if type(code) ~= "string" then return end
+    return codes[code:lower()]
 end
 
 function ns.GetDetectedLocale()
-    local code = ns.NormalizeLocale(GetLocale and GetLocale() or "enUS")
+    local code = ns.NormalizeLocale(GetLocale())
     return ns.locales[code] and code or "enUS"
 end
 
-function ns.ApplyLanguage(code)
-    code = ns.NormalizeLocale(code)
-    if not ns.IsLanguageSupported(code) then code = "auto" end
-    ns.languageSetting = code
-    ns.activeLocale = code == "auto" and ns.GetDetectedLocale() or code
-    ns.L = ns.locales[ns.activeLocale] or ns.locales.enUS
-    if ns.RefreshUI then ns.RefreshUI() end
-    if ns.RefreshOptions then ns.RefreshOptions() end
-    return ns.activeLocale
+local function field(t, k)
+    if type(t) == "table" then return t[k] end
+end
+
+local function valid(s)
+    return type(s) == "string" and s:find("%S") and s
 end
 
 function ns.Text(key, ...)
-    local value
-    if not commandText[key] and (key ~= "loaded" or localizedLoaded[ns.activeLocale]) then
-        value = ns.L and ns.L.ui and ns.L.ui[key]
+    for _, code in ipairs({ ns.activeLocale or "enUS", "enUS" }) do
+        local text = valid(field(field(ns.locales[code], "ui"), key))
+        if text then
+            if select("#", ...) == 0 then return text end
+            local ok, result = pcall(string.format, text, ...)
+            if ok then return result end
+        end
     end
-    if value == nil then
-        local english = ns.locales.enUS
-        value = english and english.ui and english.ui[key] or key
-    end
-    if select("#", ...) > 0 then return string.format(value, ...) end
-    return value
+    return key
+end
+
+local function category(locale, id)
+    return field(field(ns.locales[locale], "categories"), id)
 end
 
 function ns.GetCategoryLabel(id)
-    local category = ns.L and ns.L.categories and ns.L.categories[id]
-    local english = ns.locales.enUS
-    local fallback = english and english.categories and english.categories[id]
-    return category and category.label or fallback and fallback.label
+    return valid(field(category(ns.activeLocale, id), "label"))
+        or valid(field(category("enUS", id), "label")) or id
 end
 
-function ns.GetMessages(id)
-    local category = ns.L and ns.L.categories and ns.L.categories[id]
-    local english = ns.locales.enUS
-    local fallback = english and english.categories and english.categories[id]
-    if not fallback then return nil end
-    local result = {}
-    for index = 1, #fallback.messages do
-        result[index] = category and category.messages[index] or fallback.messages[index]
+function ns.ValidMessage(text)
+    if not valid(text) or #text > 255 or text:find("[%c|]") then return false end
+    local _, count = text:gsub("%%t", "")
+    return count == 1
+end
+
+function ns.ApplyLanguage()
+    local db = ns.db
+    ns.activeLocale = db.language == "auto" and ns.GetDetectedLocale() or db.language
+    ns.messageLocale = db.emotes == "auto" and ns.activeLocale or db.emotes
+    -- Stable slots keep favourites aligned across translations.
+    for _, entry in ipairs(ns.categories) do
+        local localLines = field(category(ns.messageLocale, entry.id), "messages")
+        local english = field(category("enUS", entry.id), "messages")
+        entry.lines = {}
+        local count = 0
+        for _, lines in pairs({ localLines, english }) do
+            if type(lines) == "table" then
+                for index in pairs(lines) do
+                    if type(index) == "number" and index > count then count = index end
+                end
+            end
+        end
+        for i = 1, count do
+            local line = field(localLines, i)
+            if not ns.ValidMessage(line) then line = field(english, i) end
+            if ns.ValidMessage(line) then
+                table.insert(entry.lines, { text = line, key = entry.id .. ":" .. i })
+            end
+        end
     end
-    return result
 end
