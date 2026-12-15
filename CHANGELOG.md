@@ -4,6 +4,39 @@ All notable changes to RaidSarcasm are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.0 - 2026-12-15
+
+First stable release for the original Mists of Pandaria 5.4.8 client (Interface 50400).
+
+**Upgrading from 0.4.0** — Favorites and custom lines migrate on login. Back up your saved variables before upgrading if you plan to switch back. Version 0.4.0 cannot read the new custom line format.
+
+### Added
+
+- Eight new standard categories and 120 additional lines per language for a total of 26 standard categories and 260 lines each in English, Slovak and Czech.
+- Search, a ten-line recent list, usage counts, manual Guild and PUG filters, pinning and category ordering.
+- Compact mode, keyboard bindings, optional minimap button and an optional ElvUI DataText.
+- Opt-in shared account profile, per-language custom lines, editing, temporary drafts and validated plain text import and export.
+- Create and rename personal categories, safely delete empty ones and browse additional menu pages.
+- Hide and restore individual lines, reorder favorites across pages and test a line in your own chat without sending it or starting a cooldown.
+- Three color themes and 50–100% window opacity per profile.
+- Optional Siege of Orgrimmar and Throne of Thunder packs with 27 additional lines in each of English, Slovak and Czech. Use `/rssoo` and `/rstot` after enabling them in Appearance.
+- Export a single category or the full custom collection, including empty personal categories. Import RS2 parts independently and keep compatibility with RS1.
+
+### Changed
+
+- Redesigned the grouped menu and separate five-row picker with a full preview, stars, quick language switching and dynamic heights.
+- Persist both window positions, adapt to screen edges and keep target changes independent of list rebuilding.
+- Use permanent IDs for built-in and custom favorites. Migrate 0.4.0 preferences and custom lines on login.
+- Use whole seconds for cooldown settings. Keep all existing category commands and shorten help.
+
+### Fixed
+
+- Profiles with more than 100 custom lines can be edited and transferred. Split long exports at record boundaries and validate each part before import.
+- Resolve favorites, history and usage when a custom line matches a translation. Keep the original IDs through language changes.
+- Trim whitespace in migrated lines, reject incomplete UTF-8 data and preserve the selected export source when other categories are removed.
+- Reject an overlong final message before sending, detect changed names as well as target GUIDs, and expire delete confirmation after four seconds.
+- Preserve sparse saved lines, prevent duplicate custom entries across overlapping languages and retain drafts across category changes.
+
 ## 0.4.0 - 2026-12-14
 
 ### Changed

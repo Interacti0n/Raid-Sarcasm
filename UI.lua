@@ -1,306 +1,148 @@
 local _, ns = ...
-local menu, header, body, picker
-local categoryButtons, rows = {}, {}
-local current, lines, selected, previewGUID, page
-local PAGE_SIZE = 6
-local COMPACT, EXPANDED = 210, 374
+local menu, body, buttons, headings
+local PER_PAGE = 28
+local groupColors = {
+    roles = "|cff8ed8ee", mechanics = "|cffffb982", raid = "|cff9bcf9b", social = "|cffc8b4ef", pinned = "|cfff7c472",
+    packs = "|cfff3a1c9", personal = "|cffaee3a2",
+}
 
-local function Frame(name, parent, width, height)
-    local f = CreateFrame("Frame", name, parent)
-    f:SetSize(width, height)
-    f:EnableMouse(true)
-    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
-    f:SetBackdropColor(0.035, 0.045, 0.065, 0.96)
-    return f
-end
-
-function ns.Label(parent, width, x, y, font)
-    local f = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
-    f:SetWidth(width)
-    f:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
-    f:SetJustifyH("LEFT")
-    return f
-end
-
-function ns.Button(parent, width, height, x, y, action)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(width, height)
-    b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
-    b:SetNormalFontObject("GameFontNormal")
-    b:SetHighlightFontObject("GameFontHighlight")
-    b:SetText("")
-    b:SetScript("OnClick", action)
-    local E = IsAddOnLoaded("ElvUI") and type(ElvUI) == "table" and ElvUI[1]
-    if E and E.Skins and type(E.Skins.HandleButton) == "function" then
-        pcall(E.Skins.HandleButton, E.Skins, b)
-    end
-    return b
-end
-
-local function RestorePosition()
-    menu:ClearAllPoints()
-    local p = ns.db.position
-    if p then
-        local scale = menu:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        menu:SetPoint(p.point, UIParent, p.relativePoint, p.x / scale, p.y / scale)
-    else
-        menu:SetPoint("TOPLEFT", UIParent, "CENTER", -menu:GetWidth() / 2, 13)
-    end
-end
-
-local function Drag(frame, handle, save)
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    handle:RegisterForDrag("LeftButton")
-    handle:SetScript("OnDragStart", function()
-        if not ns.db.locked then frame:StartMoving() end
-    end)
-    handle:SetScript("OnDragStop", function()
-        frame:StopMovingOrSizing()
-        if save and not ns.db.locked then
-            local scale = menu:GetEffectiveScale() / UIParent:GetEffectiveScale()
-            ns.db.position = {
-                point = "TOPLEFT", relativePoint = "BOTTOMLEFT",
-                x = menu:GetLeft() * scale, y = menu:GetTop() * scale,
-            }
-            RestorePosition()
-        end
-    end)
+function ns.ClosePicker()
+    if ns.picker then ns.picker:Hide() end
 end
 
 function ns.SetVisible(visible)
     ns.db.visible = visible
-    if visible then menu:Show() else menu:Hide() picker:Hide() end
+    if not visible then ns.ClosePicker() end
+    ns.Visible(menu, visible)
+    ns.Layout()
 end
 
-local function Tick(self, elapsed)
-    self.elapsed = self.elapsed + elapsed
-    if self.elapsed >= 0.1 then
-        self.elapsed = 0
-        ns.UpdateCooldown()
-    end
-end
-
-function ns.UpdateCooldown()
-    if not picker or not picker:IsShown() then return end
-    local left = ns.Remaining()
-    picker.send:SetText(left > 0 and string.format("%.1f s", left) or ns.Text("send"))
-    if left == 0 and selected and previewGUID then picker.send:Enable() else picker.send:Disable() end
-    picker:SetScript("OnUpdate", left > 0 and Tick or nil)
-end
-
-local function Render()
-    local target = UnitName("target")
-    local guid = target and UnitGUID("target")
-    if selected and previewGUID ~= guid then selected = nil end
-    previewGUID = guid
-    local pages = math.max(1, math.ceil(#lines / PAGE_SIZE))
-    page = math.max(1, math.min(page, pages))
-    local first = (page - 1) * PAGE_SIZE
-    picker.title:SetText(current == "favorites" and ns.Text("favorites") or ns.GetCategoryLabel(current))
-    picker.counter:SetText(page .. " / " .. pages)
-    if page > 1 then picker.prev:Enable() else picker.prev:Disable() end
-    if page < pages then picker.next:Enable() else picker.next:Disable() end
-    picker.target:SetText(target and ns.Text("target") .. "  |cFF74DBF7" .. target .. "|r" or ns.Text("noTarget"))
-    for i, row in ipairs(rows) do
-        local item = lines[first + i]
-        row.item = item
-        if item then
-            row:Show()
-            row.star:Show()
-            row.star:SetText(ns.db.favorites[item.key] and "|cffffce40*|r" or "|cff889099+|r")
-            row:SetBackdropColor(0.08, selected == item and 0.32 or 0.10, selected == item and 0.44 or 0.15, 1)
-            row.label:SetText(ns.FormatMessage(item.text, target))
-        else
-            row:Hide()
-            row.star:Hide()
-        end
-    end
-    picker.pendingDelete = nil
-    picker.remove:SetText(ns.Text("remove"))
-    if selected and selected.custom then picker.remove:Show() else picker.remove:Hide() end
-    picker.preview:SetText(selected and ns.FormatMessage(selected.text, target)
-        or ns.Text(#lines == 0 and "empty" or "hint"))
-    picker.add:SetText(ns.Text("add"))
-    if current == "favorites" then picker.add:Hide() else picker.add:Show() end
-    ns.UpdateCooldown()
-end
-
-local function Reload()
-    selected = nil
-    lines = ns.GetLines(current)
-    Render()
-end
-
-local function ChangePage(delta)
-    if page + delta < 1 or page + delta > math.ceil(#lines / PAGE_SIZE) then return end
-    selected = nil
-    page = page + delta
-    Render()
-end
-
-function ns.OpenCategory(id)
-    current, page = id, 1
-    picker.editor:Hide()
-    picker:ClearAllPoints()
-    local right = menu:GetRight()
-    if menu:IsShown() and right then
-        local available = UIParent:GetWidth() * UIParent:GetEffectiveScale() / menu:GetEffectiveScale()
-        local toRight = available - right >= menu:GetLeft()
-        picker:SetPoint(toRight and "TOPLEFT" or "TOPRIGHT", menu,
-            toRight and "TOPRIGHT" or "TOPLEFT", toRight and 8 or -8, 0)
-    else
-        picker:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-    end
-    picker:Show()
-    Reload()
-end
-
-local function AddCustom()
-    local text = picker.input:GetText():match("^%s*(.-)%s*$")
-    if not ns.ValidMessage(text) then ns.Print(ns.Text("invalid")) return end
-    for _, item in ipairs(lines) do
-        if item.text == text then ns.Print(ns.Text("duplicate")) return end
-    end
-    table.insert(ns.db.custom[current], text)
-    picker.editor:Hide()
-    page = math.ceil((#lines + 1) / PAGE_SIZE)
-    Reload()
-end
-
-local function RemoveCustom()
-    if not selected or not selected.custom then return end
-    if picker.pendingDelete ~= selected then
-        picker.pendingDelete = selected
-        picker.remove:SetText(ns.Text("confirm"))
+function ns.Layout()
+    if not menu or menu.dragging then return end
+    local db, p = ns.db, ns.picker
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    if not w or not h or w <= 0 or h <= 0 then return end
+    local r = ns.WindowRect(menu, db.position, menu.w, menu.h)
+    if not p or not p:IsShown() or p.dragging then return end
+    if db.pickerPosition or not menu:IsShown() then
+        ns.WindowRect(p, db.pickerPosition, p.w, p.h)
         return
     end
-    local custom = ns.db.custom[selected.custom]
-    for i, text in ipairs(custom) do
-        if text == selected.text then table.remove(custom, i) break end
+    local scale = math.min(db.scale, w / p.w, h / p.h)
+    local pw, ph = p.w * scale, p.h * scale
+    local gap = 8 * scale
+    local right, below = w - r.x - r.w, h - r.y - r.h
+    local x, y = r.x, r.y
+    if math.max(r.x, right) >= pw + gap then
+        x = right >= r.x and r.x + r.w + gap or r.x - pw - gap
+        if y + ph > h then y = r.y + r.h - ph end
+    elseif math.max(r.y, below) >= ph + gap then
+        y = below >= r.y and r.y + r.h + gap or r.y - ph - gap
+    elseif r.w + pw + gap <= w then
+        -- Both fit if the menu slides temporarily. Its saved anchor is unchanged.
+        local base = math.max(0, math.min(r.x - (right >= r.x and 0 or pw + gap), w - r.w - pw - gap))
+        ns.WindowRect(menu, nil, menu.w, menu.h, right >= r.x and base or base + pw + gap, r.y)
+        x = right >= r.x and base + r.w + gap or base
+    else
+        -- Narrow UI: use the same area, with the picker above the menu.
+        x, y = (w - pw) / 2, (h - ph) / 2
     end
-    ns.db.favorites[selected.key] = nil
-    Reload()
+    ns.WindowRect(p, nil, p.w, p.h, x, y)
 end
 
-local function CreatePicker()
-    picker = Frame("RaidSarcasmPicker", UIParent, 474, 472)
-    picker:Hide()
-    picker:SetFrameStrata("DIALOG")
-    picker.elapsed = 0
-    Drag(picker, picker)
-    picker.title = ns.Label(picker, 280, 12, 10, "GameFontNormalLarge")
-    picker.target = ns.Label(picker, 434, 12, 34)
-    ns.Button(picker, 26, 24, 440, 5, function() picker:Hide() end):SetText("X")
-    picker.prev = ns.Button(picker, 30, 24, 302, 5, function() ChangePage(-1) end)
-    picker.prev:SetText("<")
-    picker.counter = ns.Label(picker, 60, 342, 11)
-    picker.next = ns.Button(picker, 30, 24, 400, 5, function() ChangePage(1) end)
-    picker.next:SetText(">")
-    picker:EnableMouseWheel(true)
-    picker:SetScript("OnMouseWheel", function(_, delta)
-        if not picker.editor:IsShown() then ChangePage(delta > 0 and -1 or 1) end
-    end)
-    for i = 1, PAGE_SIZE do
-        local top = 56 + (i - 1) * 47
-        local row = CreateFrame("Button", nil, picker)
-        rows[i] = row
-        row:SetSize(418, 44)
-        row:SetPoint("TOPLEFT", picker, "TOPLEFT", 10, -top)
-        row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
-        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-        row.label = ns.Label(row, 400, 8, 1)
-        row.label:SetHeight(42)
-        row:SetScript("OnClick", function()
-            selected = row.item
-            Render()
-        end)
-        row.star = ns.Button(picker, 30, 34, 434, top + 5, function()
-            local key = row.item.key
-            ns.db.favorites[key] = not ns.db.favorites[key] or nil
-            if current == "favorites" then Reload() else Render() end
-        end)
-    end
-    picker.preview = ns.Label(picker, 450, 12, 341, "GameFontNormal")
-    picker.preview:SetHeight(88)
-    picker.add = ns.Button(picker, 144, 28, 10, 434, function()
-        selected = nil
-        Render()
-        picker.editor:Show()
-        picker.input:SetText("")
-        picker.input:SetFocus()
-    end)
-    picker.remove = ns.Button(picker, 130, 28, 161, 434, RemoveCustom)
-    picker.send = ns.Button(picker, 158, 28, 306, 434, function()
-        if picker.editor:IsShown() then return end
-        if selected and ns.SendEmote(selected.text, previewGUID) then
-            picker:Hide()
-        else
-            Reload()
+local function GroupLayout()
+    local compact = ns.db.compact
+    local row = compact and 22 or 26
+    local col = (menu.w - 16) / 2
+    local y, n, last = 35, 0
+    for _, b in ipairs(buttons) do b:Hide() end
+    for id in pairs(menu.categories) do menu.categories[id] = nil end
+    for _, f in pairs(headings) do f:Hide() end
+    local items = ns.OrderedCategories(false)
+    local pages = math.max(1, math.ceil(#items / PER_PAGE))
+    menu.page = math.max(1, math.min(menu.page, pages))
+    local start = (menu.page - 1) * PER_PAGE
+    for i = 1, math.min(PER_PAGE, #items - start) do
+        local cat = items[start + i]
+        if last ~= cat.group then
+            if n % 2 == 1 then y = y + row end
+            last, n = cat.group, 0
+            local title = headings[last]
+            ns.Place(title, body, 10, y + 3, menu.w - 20)
+            title:SetText(groupColors[last] .. ns.Text(last) .. "|r")
+            title:Show()
+            y = y + (compact and 19 or 22)
         end
-    end)
-    local editor = Frame(nil, picker, 474, 134)
-    picker.editor = editor
-    editor:SetFrameLevel(picker:GetFrameLevel() + 5)
-    editor:SetPoint("BOTTOM", picker, "BOTTOM", 0, 0)
-    editor:Hide()
-    editor.prompt = ns.Label(editor, 450, 12, 10)
-    local input = CreateFrame("EditBox", nil, editor, "InputBoxTemplate")
-    picker.input = input
-    input:SetAutoFocus(false)
-    input:SetSize(432, 26)
-    input:SetPoint("TOPLEFT", editor, "TOPLEFT", 21, -48)
-    input:SetScript("OnEscapePressed", function() editor:Hide() end)
-    input:SetScript("OnEnterPressed", AddCustom)
-    editor:SetScript("OnHide", function() input:ClearFocus() end)
-    editor.save = ns.Button(editor, 130, 28, 334, 96, AddCustom)
-    editor.cancel = ns.Button(editor, 130, 28, 10, 96, function() editor:Hide() end)
-    picker:SetScript("OnShow", function(self) self:RegisterEvent("PLAYER_TARGET_CHANGED") end)
-    picker:SetScript("OnHide", function(self)
-        self:UnregisterEvent("PLAYER_TARGET_CHANGED")
-        self:SetScript("OnUpdate", nil)
-        editor:Hide()
-        selected = nil
-    end)
-    picker:SetScript("OnEvent", Reload)
+        local b = buttons[i]
+        b.category = cat.id
+        menu.categories[cat.id] = b
+        local icon = ns.Icon(ns.byID[cat.id].icon, compact and 14 or 17)
+        local label = ns.GetCategoryLabel(cat.id)
+        ns.Place(b, body, 9 + (n % 2) * col, y, col - 2, row - 2)
+        b:SetText(icon .. "  " .. label)
+        local font = b:GetFontString()
+        if font:GetStringWidth() > col - 12 or font:GetStringHeight() > row - 2 then b:SetText(label) end
+        b:Show()
+        n = n + 1
+        if n % 2 == 0 then y = y + row end
+    end
+    if n % 2 == 1 then y = y + row end
+    local paged = pages > 1
+    local hidden = #ns.GetLines("hidden")
+    ns.Visible(body.back, paged)
+    ns.Visible(body.forward, paged)
+    ns.Visible(body.page, paged)
+    ns.Visible(body.hidden, hidden > 0)
+    if paged or hidden > 0 then
+        ns.Place(body.hidden, body, 8, y + 3, 144)
+        body.hidden:SetText(ns.Text("hidden") .. " (" .. hidden .. ")")
+        ns.Place(body.back, body, menu.w - 151, y + 3)
+        ns.Place(body.page, body, menu.w - 111, y + 9)
+        ns.Place(body.forward, body, menu.w - 40, y + 3)
+        body.page:SetText(menu.page .. " / " .. pages)
+        ns.Active(body.back, menu.page > 1)
+        ns.Active(body.forward, menu.page < pages)
+        y = y + 29
+    end
+    return y + 5
 end
 
 function ns.RefreshUI()
-    local db = ns.db
-    menu:SetScale(db.scale)
-    picker:SetScale(db.scale)
-    local width = db.expanded and EXPANDED or COMPACT
-    menu:SetWidth(width)
-    header:SetWidth(width)
-    header:SetText("Raid Sarcasm " .. (db.expanded and "[-]" or "[+]"))
-    local n = 0
-    for _, entry in ipairs(ns.categories) do
-        local b = categoryButtons[entry.id]
-        b:SetText(ns.GetCategoryLabel(entry.id))
-        if db.hidden[entry.id] then
-            b:Hide()
-        else
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", body, "TOPLEFT", 5 + (n % 2) * 184, -5 - math.floor(n / 2) * 26)
-            b:Show()
-            n = n + 1
-        end
+    ns.ApplyAppearance()
+    if menu.currentProfile ~= ns.db then
+        menu.currentProfile, menu.page = ns.db, 1
     end
-    body.favorites:SetText(ns.Text("favorites"))
-    body.settings:SetText(ns.Text("settings"))
-    body:SetHeight(math.ceil(n / 2) * 26 + 38)
-    menu:SetHeight(db.expanded and 28 + body:GetHeight() or 26)
-    if db.expanded then body:Show() else body:Hide() end
-    RestorePosition()
-    picker.editor.prompt:SetText(ns.Text("prompt"))
-    picker.editor.save:SetText(ns.Text("save"))
-    picker.editor.cancel:SetText(ns.Text("cancel"))
-    if picker:IsShown() then Reload() end
+    local gold, cyan = ns.theme.title, ns.theme.link
+    local expanded, compact = ns.db.expanded, ns.db.compact
+    menu.w = expanded and (compact and 366 or 396) or 222
+    menu.h = 30
+    menu.header:SetWidth(menu.w - 38)
+    menu.header:SetText(gold .. "RaidSarcasm|r    " .. (expanded and "[-]" or "[+]"))
+    ns.Place(menu.quick, menu, menu.w - 36, 2)
+    ns.Visible(body, expanded)
+    if expanded then
+        local w = (menu.w - 20) / 3
+        for i, key in ipairs({ "favorites", "recent", "search" }) do
+            local b = body[key]
+            ns.Place(b, body, 8 + (i - 1) * (w + 2), 5, w)
+            b:SetText(cyan .. ns.Text(key) .. "|r")
+        end
+        local y = GroupLayout()
+        for i, key in ipairs({ "top", "tone", "settings" }) do
+            local b = body[key]
+            ns.Place(b, body, 8 + (i - 1) * (w + 2), y, w)
+            b:SetText(ns.Text(key == "tone" and (ns.db.soft and "soft" or "full") or key))
+        end
+        body:SetSize(menu.w, y + 34)
+        menu.h = 30 + y + 34
+    end
+    if ns.picker:IsShown() then ns.ReloadPicker() else ns.Layout() end
 end
 
 function ns.ResetPosition()
-    ns.db.position, ns.db.expanded, ns.db.scale = nil, false, 1
-    picker:Hide()
+    ns.db.position, ns.db.pickerPosition = nil, nil
+    ns.db.expanded, ns.db.scale = false, 1
+    ns.ClosePicker()
     ns.Refresh()
     ns.SetVisible(true)
     ns.Print(ns.Text("reset"))
@@ -308,26 +150,56 @@ end
 
 function ns.CreateUI()
     if menu then return end
-    menu = Frame("RaidSarcasmMenu", UIParent, COMPACT, 26)
-    header = ns.Button(menu, COMPACT, 26, 0, 0, function()
+    menu = ns.Frame("RaidSarcasmMenu", UIParent, 222, 30)
+    ns.menu = menu
+    menu.header = ns.Button(menu, 184, 28, 1, 1, function()
         ns.db.expanded = not ns.db.expanded
-        if not ns.db.expanded then picker:Hide() end
+        if not ns.db.expanded then ns.ClosePicker() end
         ns.RefreshUI()
-    end)
-    Drag(menu, header, true)
-    body = Frame(nil, menu, EXPANDED, 100)
-    body:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, -28)
-    for _, entry in ipairs(ns.categories) do
-        local id = entry.id
-        categoryButtons[id] = ns.Button(body, 180, 24, 0, 0, function() ns.OpenCategory(id) end)
+    end, "adjust")
+    ns.Style(menu.header, "bar")
+    ns.Drag(menu, menu.header, "position")
+    menu.quick = ns.Button(menu, 34, 26, 186, 2, function() ns.OpenCategory("favorites") end, "favorites")
+    menu.quick:SetText(ns.Star())
+    body = ns.Frame(nil, menu, 396, 100)
+    ns.Place(body, menu, 0, 30)
+    for _, key in ipairs({ "favorites", "recent", "search", "top" }) do
+        local id = key
+        body[id] = ns.Button(body, 120, 26, 0, 0, function() ns.OpenCategory(id) end, id)
     end
-    body.favorites = ns.Button(body, 180, 24, 0, 0, function() ns.OpenCategory("favorites") end)
-    body.settings = ns.Button(body, 180, 24, 0, 0, function() ns.OpenOptions() end)
-    body.favorites:ClearAllPoints()
-    body.favorites:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 5, 5)
-    body.settings:ClearAllPoints()
-    body.settings:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -5, 5)
-    CreatePicker()
+    body.settings = ns.Button(body, 120, 26, 0, 0, ns.OpenOptions, "settings")
+    body.tone = ns.Button(body, 120, 26, 0, 0, ns.ToggleTone, "tone")
+    buttons, headings = {}, {}
+    menu.categories, menu.body, menu.page = {}, body, 1
+    body.hidden = ns.Button(body, 144, 24, 0, 0, function() ns.OpenCategory("hidden") end, "hiddenHelp")
+    body.back = ns.Button(body, 32, 24, 0, 0, function()
+        menu.page = menu.page - 1
+        ns.RefreshUI()
+    end, "previous")
+    body.forward = ns.Button(body, 32, 24, 0, 0, function()
+        menu.page = menu.page + 1
+        ns.RefreshUI()
+    end, "nextPage")
+    body.back:SetText("<")
+    body.forward:SetText(">")
+    body.page = ns.Label(body, 61, 0, 0)
+    body.page:SetJustifyH("CENTER")
+    for key in pairs(groupColors) do headings[key] = ns.Label(body, 335, 0, 0) end
+    for i = 1, PER_PAGE do
+        local b = ns.Button(body, 180, 24, 0, 0, function(self) ns.OpenCategory(self.category) end,
+            function(self)
+                local entry = ns.byID[self.category]
+                if entry then return ns.GetCategoryLabel(entry.id) .. "  " .. (entry.command or "") end
+            end)
+        b:GetFontString():SetJustifyH("LEFT")
+        b:GetFontString():SetWordWrap(false)
+        buttons[i] = b
+    end
+    ns.CreatePicker()
     ns.RefreshUI()
     ns.SetVisible(ns.db.visible)
+    menu:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    menu:RegisterEvent("UI_SCALE_CHANGED")
+    menu:SetScript("OnEvent", ns.Layout)
+    menu:SetScript("OnHide", menu.stopDrag)
 end

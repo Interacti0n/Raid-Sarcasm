@@ -1,0 +1,11 @@
+<Bindings>
+    <Binding name="RAIDSARCASM_MENU" header="RAIDSARCASM">
+        SlashCmdList.RAIDSARCASM("")
+    </Binding>
+    <Binding name="RAIDSARCASM_FAVORITES">
+        SlashCmdList.RAIDSARCASM("favorites")
+    </Binding>
+    <Binding name="RAIDSARCASM_RECENT">
+        SlashCmdList.RAIDSARCASM("recent")
+    </Binding>
+</Bindings>

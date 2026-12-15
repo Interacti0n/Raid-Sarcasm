@@ -44,39 +44,70 @@ local function category(locale, id)
 end
 
 function ns.GetCategoryLabel(id)
+    if ns.byID[id] and ns.byID[id].user then return ns.byID[id].label end
     return valid(field(category(ns.activeLocale, id), "label"))
         or valid(field(category("enUS", id), "label")) or id
+end
+
+-- Lua 5.1 has no utf8 library. Reject partial characters in pasted transfers.
+function ns.ValidUTF8(s)
+    local i = s:find("[\128-\255]")
+    while i and i <= #s do
+        local c = s:byte(i)
+        if c < 128 then
+            i = i + 1
+        else
+            if c < 194 or c > 244 then return false end
+            local last = i + (c < 224 and 1 or c < 240 and 2 or 3)
+            if last > #s then return false end
+            local nextByte = s:byte(i + 1)
+            if (c == 224 and nextByte < 160) or (c == 237 and nextByte > 159)
+                or (c == 240 and nextByte < 144) or (c == 244 and nextByte > 143) then return false end
+            for j = i + 1, last do
+                local b = s:byte(j)
+                if b < 128 or b > 191 then return false end
+            end
+            i = last + 1
+        end
+    end
+    return true
 end
 
 function ns.ValidMessage(text)
     if not valid(text) or #text > 255 or text:find("[%c|]") then return false end
     local _, count = text:gsub("%%t", "")
-    return count == 1
+    return count == 1 and ns.ValidUTF8(text)
+end
+
+function ns.Builtin(code, entry, id)
+    local line = field(field(category(code, entry.id), "messages"), id)
+    if ns.ValidMessage(line) then return line end
 end
 
 function ns.ApplyLanguage()
     local db = ns.db
     ns.activeLocale = db.language == "auto" and ns.GetDetectedLocale() or db.language
     ns.messageLocale = db.emotes == "auto" and ns.activeLocale or db.emotes
-    -- Stable slots keep favourites aligned across translations.
-    for _, entry in ipairs(ns.categories) do
-        local localLines = field(category(ns.messageLocale, entry.id), "messages")
-        local english = field(category("enUS", entry.id), "messages")
+    for _, entry in ipairs(ns.builtins) do
         entry.lines = {}
-        local count = 0
-        for _, lines in pairs({ localLines, english }) do
-            if type(lines) == "table" then
-                for index in pairs(lines) do
-                    if type(index) == "number" and index > count then count = index end
-                end
+        for _, id in ipairs(entry.order) do
+            local line = ns.Builtin(ns.messageLocale, entry, id) or ns.Builtin("enUS", entry, id)
+            if line then
+                table.insert(entry.lines, { text = line, key = entry.id .. ":" .. id, category = entry.id })
             end
         end
-        for i = 1, count do
-            local line = field(localLines, i)
-            if not ns.ValidMessage(line) then line = field(english, i) end
-            if ns.ValidMessage(line) then
-                table.insert(entry.lines, { text = line, key = entry.id .. ":" .. i })
-            end
+    end
+    ns.Reindex()
+end
+
+ns.shortCodes = { enUS = "EN", csCZ = "CZ", skSK = "SK" }
+
+function ns.CycleLanguage(key)
+    local active = ns.db[key]
+    for i, code in ipairs(ns.localeOrder) do
+        if code == active then
+            ns.SetLanguage(ns.localeOrder[i % #ns.localeOrder + 1], key)
+            return
         end
     end
 end

@@ -2,8 +2,9 @@
 ## Title: RaidSarcasm
 ## Notes: Browse raid jokes and send a hand-picked emote to your target.
 ## Author: Interacti0n
-## Version: 0.4.0
+## Version: 1.0.0
 ## OptionalDeps: ElvUI
+## SavedVariables: RaidSarcasmAccount
 ## SavedVariablesPerCharacter: RaidSarcasmDB
 
 Localization.lua
@@ -11,6 +12,14 @@ Locales\enUS.lua
 Locales\skSK.lua
 Locales\csCZ.lua
 Emotes.lua
+Profiles.lua
+Library.lua
+Transfer.lua
 Core.lua
+Widgets.lua
 UI.lua
+Picker.lua
+Editor.lua
+OptionsExtras.lua
 Options.lua
+Integrations.lua
